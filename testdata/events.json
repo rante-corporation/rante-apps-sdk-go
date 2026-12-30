@@ -1,0 +1,136 @@
+{
+  "description": "Lifecycle event verification cases every Rante Apps server SDK passes (docs/events.md). A test harness generates its keys, serves a JWKS from a local URL given to the verifier as jwksUrl, signs each case, verifies it and compares the error code (null = accepted). Keys: ec-1 (P-256, in the JWKS, kid $kid = its RFC 7638 thumbprint), ec-2 (P-256, in the JWKS, kid $kid2 = its thumbprint), other-key (P-256, not in the JWKS; the header still names $kid), rsa-1 (RSA 2048, in the JWKS with kid rsa-1 and alg RS256). JWKS entries carry kty, crv or n/e, x/y, kid, alg and use \"sig\". sign: es256 (default: ec-1 with the header below), es256-second (ec-2, header kid $kid2), other-key, rs256 (rsa-1, header alg RS256 and kid rsa-1), hs256-public-key (HMAC-SHA256 with ec-1's public key in PEM as the secret, header alg HS256), none (header alg none, empty signature). tamper: change seq to 1 in the payload after signing. raw: the literal token. pad: add a claim \"pad\" holding that many \"a\" characters before signing. Placeholders: $appId, $APPID (upper case), $tenantId, $issuer, $kid, $kid2 are replaced inside every string; a whole string \"$now\", \"$now+N\" or \"$now-N\" becomes that Unix time in seconds. In header and claims, an object member replaces the base member and null removes it (events is replaced whole, never merged). options: verifier options (appId, issuer, maxAgeSeconds, clockSkewSeconds); appId defaults to $appId and the issuer to $issuer. event: the result an accepted case returns (issuedAt is not compared; occurredAt and every time are Unix seconds). challengeResponse: what the SDK's challenge helper answers for the accepted event. Error codes are the RFC 8935 ones, decided in this order: invalid_request (the token is malformed, too large, or its header is not allowed), invalid_key (no JWKS key has the kid), authentication_failed (the signature does not match), invalid_issuer, invalid_audience, then invalid_request again for every other claim.",
+  "version": 1,
+  "appId": "3f2b8c1e-7d4a-4e9b-a6c5-1d2e3f4a5b6c",
+  "tenantId": "7c6f2a10-5b3e-4d8a-9f21-0e4d6b8c1a2f",
+  "issuer": "https://api.rante.com/app-events",
+  "maxTokenLength": 65536,
+  "header": { "alg": "ES256", "typ": "secevent+jwt", "kid": "$kid" },
+  "claims": {
+    "iss": "$issuer",
+    "aud": "$appId",
+    "iat": "$now",
+    "jti": "6f1c2b8e-3d4a-4c5b-9e6f-7a8b9c0d1e2f",
+    "toe": "$now-5",
+    "tid": "$tenantId",
+    "seq": 48213,
+    "events": {
+      "urn:rante:app-events:app.uninstalled": {
+        "installationId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+        "appId": "$appId",
+        "appData": { "purgeAfter": "2027-01-29T13:34:15Z" }
+      }
+    }
+  },
+  "cases": [
+    {
+      "name": "a valid event",
+      "expect": null,
+      "event": {
+        "id": "6f1c2b8e-3d4a-4c5b-9e6f-7a8b9c0d1e2f",
+        "type": "app.uninstalled",
+        "tenantId": "$tenantId",
+        "sequence": 48213,
+        "occurredAt": "$now-5",
+        "data": {
+          "installationId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+          "appId": "$appId",
+          "appData": { "purgeAfter": "2027-01-29T13:34:15Z" }
+        }
+      }
+    },
+    {
+      "name": "the verify challenge",
+      "claims": {
+        "seq": 0,
+        "events": { "urn:rante:app-events:app.events.verify": { "challenge": "q3mJ9xV2bN8kL5pR7tW0yZ4cF6hD1sG3aE5uI8oK2nM" } }
+      },
+      "expect": null,
+      "event": {
+        "id": "6f1c2b8e-3d4a-4c5b-9e6f-7a8b9c0d1e2f",
+        "type": "app.events.verify",
+        "tenantId": "$tenantId",
+        "sequence": 0,
+        "occurredAt": "$now-5",
+        "data": { "challenge": "q3mJ9xV2bN8kL5pR7tW0yZ4cF6hD1sG3aE5uI8oK2nM" }
+      },
+      "challengeResponse": { "challenge": "q3mJ9xV2bN8kL5pR7tW0yZ4cF6hD1sG3aE5uI8oK2nM" }
+    },
+    {
+      "name": "an event type this SDK does not know yet",
+      "claims": { "events": { "urn:rante:app-events:app.something_new": { "installationId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d", "appId": "$appId" } } },
+      "expect": null,
+      "event": {
+        "id": "6f1c2b8e-3d4a-4c5b-9e6f-7a8b9c0d1e2f",
+        "type": "app.something_new",
+        "tenantId": "$tenantId",
+        "sequence": 48213,
+        "occurredAt": "$now-5",
+        "data": { "installationId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d", "appId": "$appId" }
+      }
+    },
+    { "name": "signed with the second key in the JWKS (rotation)", "sign": "es256-second", "expect": null },
+    { "name": "the app ID option in upper case", "options": { "appId": "$APPID" }, "expect": null },
+    { "name": "aud in upper case", "claims": { "aud": "$APPID" }, "expect": null },
+    { "name": "aud is an array that contains the app ID", "claims": { "aud": ["https://another.example", "$appId"] }, "expect": null },
+    { "name": "typ with the application/ prefix", "header": { "typ": "application/secevent+jwt" }, "expect": null },
+    { "name": "typ in mixed case", "header": { "typ": "SecEvent+JWT" }, "expect": null },
+    { "name": "issued 4 minutes ago", "claims": { "iat": "$now-240" }, "expect": null },
+    { "name": "issued 30 seconds ahead (clock skew)", "claims": { "iat": "$now+30" }, "expect": null },
+    { "name": "issued 5.5 minutes ago (the clock skew does not extend the maximum age)", "claims": { "iat": "$now-330" }, "expect": "invalid_request" },
+    { "name": "issued 7 minutes ago", "claims": { "iat": "$now-420" }, "expect": "invalid_request" },
+    { "name": "issued 7 minutes ago, with a 10 minute maximum age", "claims": { "iat": "$now-420" }, "options": { "maxAgeSeconds": 600 }, "expect": null },
+    { "name": "issued 2 minutes ahead", "claims": { "iat": "$now+120" }, "expect": "invalid_request" },
+    { "name": "a resend days after the change (toe old, iat fresh)", "claims": { "toe": "$now-259200" }, "expect": null },
+    { "name": "typ JWT (an access token)", "header": { "typ": "JWT" }, "expect": "invalid_request" },
+    { "name": "no typ", "header": { "typ": null }, "expect": "invalid_request" },
+    { "name": "the frame token typ", "header": { "typ": "rante-frame+jwt" }, "expect": "invalid_request" },
+    { "name": "a jku header", "header": { "jku": "https://attacker.example/keys" }, "expect": "invalid_request" },
+    { "name": "an x5u header", "header": { "x5u": "https://attacker.example/cert.pem" }, "expect": "invalid_request" },
+    { "name": "a jwk header", "header": { "jwk": { "kty": "EC", "crv": "P-256", "x": "f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU", "y": "x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0" } }, "expect": "invalid_request" },
+    { "name": "an x5c header", "header": { "x5c": ["MIIB"] }, "expect": "invalid_request" },
+    { "name": "a crit header", "header": { "crit": ["exp"] }, "expect": "invalid_request" },
+    { "name": "a zip header", "header": { "zip": "DEF" }, "expect": "invalid_request" },
+    { "name": "alg none", "sign": "none", "expect": "invalid_request" },
+    { "name": "HS256 with the public key as the secret", "sign": "hs256-public-key", "expect": "invalid_request" },
+    { "name": "RS256 with a key that is in the JWKS", "sign": "rs256", "expect": "invalid_request" },
+    { "name": "alg in lower case", "header": { "alg": "es256" }, "expect": "invalid_request" },
+    { "name": "an unknown key ID", "header": { "kid": "key-unknown" }, "expect": "invalid_key" },
+    { "name": "no key ID", "header": { "kid": null }, "expect": "invalid_key" },
+    { "name": "signed with a key that is not in the JWKS", "sign": "other-key", "expect": "authentication_failed" },
+    { "name": "a payload changed after signing", "tamper": true, "expect": "authentication_failed" },
+    { "name": "the login issuer", "claims": { "iss": "https://login.rante.com/$tenantId/v2.0" }, "expect": "invalid_issuer" },
+    { "name": "an issuer with a trailing slash", "claims": { "iss": "https://api.rante.com/app-events/" }, "expect": "invalid_issuer" },
+    { "name": "no iss", "claims": { "iss": null }, "expect": "invalid_issuer" },
+    { "name": "another app's event", "claims": { "aud": "00000000-1111-2222-3333-444444444444" }, "expect": "invalid_audience" },
+    { "name": "no aud", "claims": { "aud": null }, "expect": "invalid_audience" },
+    { "name": "no iat", "claims": { "iat": null }, "expect": "invalid_request" },
+    { "name": "iat as text", "claims": { "iat": "1767139260" }, "expect": "invalid_request" },
+    { "name": "no jti", "claims": { "jti": null }, "expect": "invalid_request" },
+    { "name": "an empty jti", "claims": { "jti": "" }, "expect": "invalid_request" },
+    { "name": "no toe", "claims": { "toe": null }, "expect": "invalid_request" },
+    { "name": "no tid", "claims": { "tid": null }, "expect": "invalid_request" },
+    { "name": "tid is not a GUID", "claims": { "tid": "contoso" }, "expect": "invalid_request" },
+    { "name": "no seq", "claims": { "seq": null }, "expect": "invalid_request" },
+    { "name": "a negative seq", "claims": { "seq": -1 }, "expect": "invalid_request" },
+    { "name": "seq as text", "claims": { "seq": "48213" }, "expect": "invalid_request" },
+    { "name": "no events", "claims": { "events": null }, "expect": "invalid_request" },
+    { "name": "an empty events object", "claims": { "events": {} }, "expect": "invalid_request" },
+    {
+      "name": "two events in one token",
+      "claims": {
+        "events": {
+          "urn:rante:app-events:app.turned_off": { "installationId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d", "appId": "$appId" },
+          "urn:rante:app-events:app.turned_on": { "installationId": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d", "appId": "$appId" }
+        }
+      },
+      "expect": "invalid_request"
+    },
+    { "name": "an event outside the Rante namespace", "claims": { "events": { "https://schemas.openid.net/secevent/risc/event-type/account-disabled": {} } }, "expect": "invalid_request" },
+    { "name": "an event whose data is not an object", "claims": { "events": { "urn:rante:app-events:app.turned_off": "off" } }, "expect": "invalid_request" },
+    { "name": "a token over 64 KiB", "pad": 70000, "expect": "invalid_request" },
+    { "name": "two parts only", "raw": "eyJhbGciOiJFUzI1NiJ9.eyJzdWIiOiJ4In0", "expect": "invalid_request" },
+    { "name": "not a JWT", "raw": "not-a-token", "expect": "invalid_request" },
+    { "name": "an empty body", "raw": "", "expect": "invalid_request" }
+  ]
+}
