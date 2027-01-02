@@ -1,5 +1,6 @@
 // Package ranteapps checks the access tokens that Rante.getAccessToken() gives a Rante app's frontend, as described in
-// docs/tokens.md of github.com/rante-corporation/rante-apps-sdk. Signatures are checked with go-jose.
+// docs/tokens.md of github.com/rante-corporation/rante-apps-sdk (signatures are checked with go-jose), and the
+// lifecycle events Rante sends to an app (EventVerifier, docs/events.md; signatures are checked with crypto/ecdsa).
 package ranteapps
 
 import (
@@ -292,6 +293,9 @@ func (v *Verifier) Verify(ctx context.Context, token string) (*Principal, error)
 	}
 	if len(token) > 16384 || !jwtPattern.MatchString(token) {
 		return nil, invalid("The access token is not a JSON Web Token.", nil)
+	}
+	if isEventTyp(headerTyp(token)) {
+		return nil, invalid("The token is a Rante lifecycle event, not an access token (typ).", nil)
 	}
 	jws, err := jose.ParseSignedCompact(token, v.algorithms)
 	if err != nil {
